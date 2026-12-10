@@ -43,6 +43,12 @@ def main() -> None:
     reviewed.add_argument('--dataset',type=Path,default=Path('local/training-staged/dataset.json'))
     reviewed.add_argument('--review',type=Path,required=True)
     reviewed.add_argument('--output',type=Path,required=True)
+    feedback = commands.add_parser("prepare-feedback-training",
+                                   help="Combine confirmed subtitle corrections with an existing reviewed dataset")
+    feedback.add_argument("--base-dataset", type=Path, required=True)
+    feedback.add_argument("--corpus", type=Path, default=Path("local/training-staged/dataset.json"))
+    feedback.add_argument("--feedback", type=Path, action="append", required=True)
+    feedback.add_argument("--output", type=Path, required=True)
     review_ui=commands.add_parser('review',help='Serve a local human annotation batch')
     review_ui.add_argument('--dataset',type=Path,default=Path('local/training-staged/dataset.json'))
     review_ui.add_argument('--batch',type=Path,default=Path('local/review-batches/current.json'))
@@ -122,6 +128,10 @@ def main() -> None:
     elif args.command == 'export-reviewed':
         from .dataset import export_reviewed
         print(json.dumps(export_reviewed(args.dataset,args.review,args.output),ensure_ascii=False,indent=2))
+    elif args.command == "prepare-feedback-training":
+        from .feedback import prepare_feedback_training
+        result = prepare_feedback_training(args.base_dataset, args.corpus, args.feedback, args.output)
+        print(json.dumps(result, ensure_ascii=False, indent=2))
     elif args.command == 'review':
         from .review_server import serve
         serve(args.dataset,args.batch,args.saved,args.host,args.port)
