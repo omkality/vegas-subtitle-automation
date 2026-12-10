@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor, as_completed
+import csv
 import hashlib
 import json
 from pathlib import Path
@@ -14,6 +15,19 @@ from .evaluation import fingerprint
 from .training_text import gigaam_label
 
 SOFT_ISSUES={'masked_profanity_label','obfuscated_label_needs_review'}
+
+
+def write_reviewed_split(output: Path, split: str, rows: list[dict]) -> int:
+    (output / (split + ".jsonl")).write_text(
+        "".join(json.dumps(row, ensure_ascii=False) + "\n" for row in rows), encoding="utf-8"
+    )
+    usable = [row for row in rows if row["gigaam_normalization"]["supported"]]
+    with (output / (split + ".tsv")).open("w", encoding="utf-8", newline="") as stream:
+        writer = csv.writer(stream, delimiter="\t")
+        writer.writerow(["path", "duration", "transcription"])
+        writer.writerows((row["audio"], row["duration"], row["gigaam_normalization"]["text"])
+                         for row in usable)
+    return len(usable)
 
 
 def stage(manifest: Path, output: Path, workers: int=4) -> dict:
@@ -109,14 +123,7 @@ def export_reviewed(dataset_path: Path, review_path: Path, output: Path) -> dict
                 'reason':'Write the spoken Russian form of digits/Latin names before GigaAM training',
                 'unsupported_characters':normalized['unsupported_characters']})
     for split,rows in manifests.items():
-        (output/(split+'.jsonl')).write_text(''.join(json.dumps(r,ensure_ascii=False)+'\n' for r in rows),encoding='utf-8')
-        # Model-neutral JSONL is canonical. GigaAM's native trainer also accepts this TSV.
-        import csv
-        with (output/(split+'.tsv')).open('w',encoding='utf-8',newline='') as stream:
-            writer=csv.writer(stream,delimiter='\t');writer.writerow(['path','duration','transcription'])
-            usable=[r for r in rows if r['gigaam_normalization']['supported']]
-            writer.writerows((r['audio'],r['duration'],r['gigaam_normalization']['text']) for r in usable)
-            giga_counts[split]=len(usable)
+        giga_counts[split] = write_reviewed_split(output, split, rows)
     development=[r for split,rows in manifests.items() if split in ('train','validation') for r in rows]
     (output/'development.jsonl').write_text(''.join(json.dumps(r,ensure_ascii=False)+'\n' for r in development),encoding='utf-8')
     summary={'approved':len(approved),'splits':dict(counts),'dataset_sha256':fingerprint(dataset_path),

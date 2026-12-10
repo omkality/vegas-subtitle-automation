@@ -48,6 +48,35 @@ docker compose --profile research run --rm --no-deps --entrypoint python researc
 каталоги `local/models/gigaam-rnnt` и `local/finetune-gigaam-rnnt-v1/best-model`.
 Параметры, метрики эпох и расход памяти записываются в `training.json`.
 
+## Правки после монтажа
+
+Подтверждённое исправление реплики сохраните в приватном JSON в `local/feedback/`.
+У файла есть поля `schema` со значением `1` и массив `items`. Для каждой реплики
+укажите исходный `source`, номер аудиопотока `stream`, время `start` и `end`
+в секундах **исходной записи**, имя `project`, говорящего `speaker` (`self` или
+`friend`), предыдущий текст `before` и дословный исправленный `text`.
+Поставьте `text_reviewed: true`, `alignment_reviewed: true` и `coverage: "full"`,
+когда проверены слова и границы. Для запиканной реплики берите оригинальное
+аудио и произнесённые слова.
+
+`prepare-feedback-training` добавляет такие фрагменты к проверенному train
+и сохраняет тот же validation. Правки регистра, пунктуации и говорящего
+при прежнем тексте пропускаются. Смешанные подписи с латиницей или цифрами
+остаются в JSON до проверки произнесённой русской формы. Записи из отложенных
+групп исключаются, в том числе при переносе записи в другой каталог.
+
+```powershell
+docker compose --profile research run --rm --no-deps research prepare-feedback-training `
+  --base-dataset local/training-reviewed-v1 `
+  --feedback local/feedback/video-1.json `
+  --output local/training-with-feedback-v1
+```
+
+Для нового набора передайте все накопленные файлы через повторяемый
+`--feedback`. Для одинакового исправленного фрагмента берётся последняя
+подтверждённая версия. Затем передайте новый каталог в `finetune` с прежним
+validation и сравните новый чекпоинт с текущим на тех же отложенных записях.
+
 ## Текущая подготовка
 
 `stage-dataset` создаёт приватные WAV 16 kHz mono PCM, исходный текст, контекст
